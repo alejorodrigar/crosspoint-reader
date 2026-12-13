@@ -126,6 +126,13 @@ class HalGPIO {
   // Should only be called when wakeup reason is PowerButton.
   bool verifyPowerButtonWakeup();
 
+  // Ladder button (BTN_RIGHT / BTN_DOWN) whose line woke the device from deep
+  // sleep, or -1 if the wake came from the power button or something else.
+  int ladderWakeButton() const;
+
+  // Like verifyPowerButtonWakeup(), for a wake from ladderWakeButton().
+  bool verifyLadderButtonWakeup(uint8_t button);
+
   // Check if USB is connected
   bool isUsbConnected() const;
 

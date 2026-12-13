@@ -107,6 +107,16 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     SIDE_BUTTON_LAYOUT_COUNT
   };
 
+  // Extra deep-sleep wake buttons (Xteink ADC ladder only). Only the two
+  // buttons that pull their ladder line to ~0 V read as a digital LOW in sleep.
+  enum WAKE_BUTTON {
+    WAKE_POWER_ONLY = 0,
+    WAKE_PLUS_RIGHT = 1,  // front Right (4th button), GPIO1 ladder
+    WAKE_PLUS_DOWN = 2,   // side Down, GPIO2 ladder
+    WAKE_PLUS_BOTH = 3,
+    WAKE_BUTTON_COUNT
+  };
+
   // Font family options (built-in fonts only; SD card fonts use sdFontFamilyName)
   enum FONT_FAMILY { NOTOSANS = 0, FONT_FAMILY_COUNT };
   static constexpr uint8_t LEGACY_NOTOSERIF = 0;
@@ -317,6 +327,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t frontButtonConfirm = FRONT_HW_CONFIRM;
   uint8_t frontButtonLeft = FRONT_HW_LEFT;
   uint8_t frontButtonRight = FRONT_HW_RIGHT;
+  // Which ladder buttons may also wake the device from deep sleep.
+  uint8_t wakeButton = WAKE_POWER_ONLY;
   // Reader font settings
   uint8_t fontFamily = NOTOSANS;
   // Point size of the reader font. Only sizes the active family actually ships

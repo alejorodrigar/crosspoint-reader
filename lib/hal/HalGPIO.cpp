@@ -6,6 +6,7 @@
 #include <SPI.h>
 #include <XteinkDetect.h>
 #include <esp_sleep.h>
+#include <soc/soc_caps.h>
 
 #if FREEINK_DEVICE_LILYGO
 #include <BoardT5S3.h>
@@ -235,6 +236,31 @@ bool HalGPIO::verifyPowerButtonWakeup() {
     inputMgr.update();
   }
   return heldAtFirstSample && inputMgr.isPowerButtonPhysicallyPressed();
+}
+
+int HalGPIO::ladderWakeButton() const {
+#if SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+  if (BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::XteinkAdcLadder) return -1;
+  if (esp_reset_reason() != ESP_RST_DEEPSLEEP || esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_GPIO) return -1;
+  const uint64_t status = esp_sleep_get_gpio_wakeup_status();
+  const int8_t powerPin = BoardConfig::ACTIVE.input.power;
+  if (powerPin >= 0 && (status & (1ULL << powerPin))) return -1;
+  if (status & (1ULL << InputManager::BUTTON_ADC_PIN_1)) return BTN_RIGHT;
+  if (status & (1ULL << InputManager::BUTTON_ADC_PIN_2)) return BTN_DOWN;
+#endif
+  return -1;
+}
+
+bool HalGPIO::verifyLadderButtonWakeup(const uint8_t button) {
+  // Same ghost-wake debounce as verifyPowerButtonWakeup().
+  constexpr unsigned long LADDER_WAKE_STABILITY_MS = 10;
+  const unsigned long sampleStart = millis();
+  inputMgr.update();
+  while (millis() - sampleStart < LADDER_WAKE_STABILITY_MS || inputMgr.isDebouncePending()) {
+    delay(1);
+    inputMgr.update();
+  }
+  return inputMgr.isPressed(button);
 }
 
 bool HalGPIO::isUsbConnected() const {

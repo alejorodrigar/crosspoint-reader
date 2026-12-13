@@ -23,6 +23,9 @@ class HalPowerManager {
   enum LockMode { None, NormalSpeed };
   LockMode currentLockMode = None;
   SemaphoreHandle_t modeMutex = nullptr;  // Protect access to currentLockMode
+  uint8_t ladderWakeButtons = 0;
+
+  void armLadderWake() const;
 
  public:
 #if BOARD_HAS_PSRAM
@@ -44,6 +47,10 @@ class HalPowerManager {
   // release, so a press that is still down wakes the device straight back up
   // through the normal power-button wake path.
   void startDeepSleep(HalGPIO& gpio, bool wakeOnHeldButton = false) const;
+
+  // Ladder buttons (bit mask of HalGPIO::BTN_RIGHT / BTN_DOWN) that also wake
+  // the device from deep sleep. Xteink ADC ladder only; ignored elsewhere.
+  void setLadderWakeButtons(uint8_t buttonMask) { ladderWakeButtons = buttonMask; }
 
 #if FREEINK_DEVICE_PICCO
   // While USB powers the device, light-sleep instead of deep sleep (deep sleep

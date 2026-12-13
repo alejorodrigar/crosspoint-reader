@@ -154,6 +154,8 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
   freeink::metalio::powerOff();
 #endif
 
+  armLadderWake();
+
   if (wakeOnHeldButton) {
     freeink::PowerManager::armPowerButtonWakeup();
     freeink::PowerManager::deepSleep();
@@ -161,6 +163,40 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
   // Waits for the power button to be physically released (so holding it doesn't
   // immediately wake the device again), then arms the wake source and sleeps.
   freeink::PowerManager::deepSleepUntilPowerButton();
+}
+
+void HalPowerManager::armLadderWake() const {
+#if SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+  if (ladderWakeButtons == 0 || BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::XteinkAdcLadder) return;
+
+  // Right (GPIO1) and Down (GPIO2) pull their ladder line to ~0 V, which the
+  // deep-sleep GPIO wake reads as LOW. The other ladder buttons stay above it.
+  // Thresholds are InputManager's ADC_RANGES lower bounds for those buttons.
+  struct LadderWake {
+    uint8_t button;
+    int pin;
+    int pressedBelow;
+  };
+  constexpr LadderWake kLadderWakes[] = {{HalGPIO::BTN_RIGHT, InputManager::BUTTON_ADC_PIN_1, 750},
+                                         {HalGPIO::BTN_DOWN, InputManager::BUTTON_ADC_PIN_2, 1120}};
+
+  uint64_t mask = 0;
+  for (const auto& w : kLadderWakes) {
+    if ((ladderWakeButtons & (1 << w.button)) == 0) continue;
+    // A held button would wake the device straight back up; wait for release.
+    const unsigned long start = millis();
+    while (analogRead(w.pin) < w.pressedBelow && millis() - start < 3000) delay(20);
+    if (analogRead(w.pin) < w.pressedBelow) {
+      // A line stuck low would wake at once and drain the battery.
+      LOG_ERR("PWR", "Ladder wake line GPIO%d still low, not armed", w.pin);
+      continue;
+    }
+    mask |= 1ULL << w.pin;
+  }
+  if (mask == 0) return;
+  LOG_DBG("PWR", "Arming ladder wake, mask 0x%llx", static_cast<unsigned long long>(mask));
+  freeink::PowerManager::armWakeOnPins(mask, /*wakeLow=*/true);
+#endif
 }
 
 #if FREEINK_DEVICE_PICCO

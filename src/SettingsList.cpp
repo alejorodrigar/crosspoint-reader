@@ -181,6 +181,11 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
     emit(SettingInfo::Toggle(StrId::STR_DBL_CLICK_PWR_LIGHT, &CrossPointSettings::doubleClickPwrLight,
                              "doubleClickPwrLight", StrId::STR_CAT_CONTROLS));
   emit(buildShortPowerButtonSetting());
+  if (BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::XteinkAdcLadder)
+    emit(SettingInfo::Enum(StrId::STR_WAKE_BUTTON, &CrossPointSettings::wakeButton,
+                           {StrId::STR_WAKE_POWER_ONLY, StrId::STR_WAKE_PLUS_RIGHT, StrId::STR_WAKE_PLUS_DOWN,
+                            StrId::STR_WAKE_PLUS_BOTH},
+                           "wakeButton", StrId::STR_CAT_CONTROLS));
   // Always persisted; getSettingsList() hides it when the IMU probe fails.
   emit(SettingInfo::Enum(StrId::STR_TILT_PAGE_TURN, &CrossPointSettings::tiltPageTurn,
                          {StrId::STR_STATE_OFF, StrId::STR_NORMAL, StrId::STR_INVERTED}, "tiltPageTurn",

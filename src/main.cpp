@@ -79,6 +79,22 @@ constexpr unsigned long X4PRO_POWER_CLICK_MAX_HOLD_MS = 300;
 // A wake hold must never become an in-app power-button action.  Boot may continue
 // while the button is held; swallow the one release that ends that wake gesture.
 static bool wakePowerReleasePending = false;
+// Same for a wake from a ladder button (Wake Button setting): its press and
+// release must not turn a page. -1 when nothing is pending.
+static int8_t wakeLadderReleasePending = -1;
+
+static uint8_t ladderWakeButtonsFromSettings() {
+  switch (SETTINGS.wakeButton) {
+    case CrossPointSettings::WAKE_PLUS_RIGHT:
+      return 1 << HalGPIO::BTN_RIGHT;
+    case CrossPointSettings::WAKE_PLUS_DOWN:
+      return 1 << HalGPIO::BTN_DOWN;
+    case CrossPointSettings::WAKE_PLUS_BOTH:
+      return (1 << HalGPIO::BTN_RIGHT) | (1 << HalGPIO::BTN_DOWN);
+    default:
+      return 0;
+  }
+}
 
 // Fonts
 EpdFont notosans14RegularFont(&notosans_14_regular);
@@ -519,6 +535,8 @@ void enterDeepSleep(bool fromTimeout = false) {
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
+  // The Wake Button setting may have changed since boot.
+  powerManager.setLadderWakeButtons(ladderWakeButtonsFromSettings());
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
 }
 
@@ -613,8 +631,11 @@ void setup() {
   // click-to-wake is a setting, and an X4 battery power-off cuts all power, so
   // only SD state survives to the next boot.
   // The Metalio boots after the button is released, so it skips the check.
-  const bool wakeHoldVerified = wakeupReason != HalGPIO::WakeupReason::PowerButton || BoardConfig::isMetalioEInk4() ||
-                                gpio.verifyPowerButtonWakeup();
+  const int ladderWakeButton = gpio.ladderWakeButton();
+  const bool wakeHoldVerified =
+      wakeupReason != HalGPIO::WakeupReason::PowerButton || BoardConfig::isMetalioEInk4() ||
+      (ladderWakeButton >= 0 ? gpio.verifyLadderButtonWakeup(static_cast<uint8_t>(ladderWakeButton))
+                             : gpio.verifyPowerButtonWakeup());
 
   // X4 Pro and X4 Classic both map BTN_UP to GPIO0 — an ESP32-S3 boot strap — so
   // gate recovery on the non-strap Down key (GPIO7) to avoid a stuck-in-recovery loop.
@@ -661,6 +682,7 @@ void setup() {
     SETTINGS.readerMenuStyle = CrossPointSettings::READER_MENU_TOOLBAR;
   }
   SETTINGS.loadFromFile();
+  powerManager.setLadderWakeButtons(ladderWakeButtonsFromSettings());
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
@@ -711,6 +733,10 @@ void setup() {
         LOG_DBG("MAIN", "Power-button wake not held through verification, sleeping");
         Storage.prepareForDeepSleep();
         powerManager.startDeepSleep(gpio);
+      }
+      if (ladderWakeButton >= 0) {
+        LOG_DBG("MAIN", "Woken by ladder button %d", ladderWakeButton);
+        wakeLadderReleasePending = static_cast<int8_t>(ladderWakeButton);
       }
       wakePowerReleasePending = true;
       break;
@@ -941,6 +967,11 @@ void loop() {
   // a page turn, refresh, or other short power-button action.
   if (wakePowerReleasePending && !gpio.isPressed(HalGPIO::BTN_POWER)) {
     wakePowerReleasePending = false;
+    return;
+  }
+  // Swallow every frame of a ladder wake press, up to and including its release.
+  if (wakeLadderReleasePending >= 0) {
+    if (!gpio.isPressed(static_cast<uint8_t>(wakeLadderReleasePending))) wakeLadderReleasePending = -1;
     return;
   }
 
